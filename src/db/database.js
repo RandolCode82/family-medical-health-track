@@ -232,22 +232,49 @@ export async function getFamilyTree() {
   return result.rows._array;
 }
 
+// Add anew family member to the database and optionally create a relationship in the family tree table.
 export async function addFamilyMember(member, relatedMemberId, relation) {
+
+    // Default generation level for a new member
   let generation = 0;
 
-  if (relatedMemberId && relation) {
-    const relatedMember = await executeSqlAsync("SELECT generation FROM members WHERE id = ?;", [relatedMemberId]);
-    if (relatedMember.rows.length > 0) {
-      const relatedGen = relatedMember.rows.item(0).generation;
-      const genOffset = getGenerationOffset(relation);
-      generation = relatedGen + genOffset;
+    // Check whether a member with the same name already exists. This enhancement improves database integrity by preventing duplicate family-member records.
+    const existingMember = await executeSqlAsync(
+        "SELECT * FROM members WHERE name = ?;", [member.name]); 
 
-      if (Math.abs(generation) > 5) {
-        throw new Error("Cannot add member: exceeds 5-generation limit.");
+    // Stop the insert if a duplicate name is found.
+    if (existingMember.rows.length > 0) {
+
+        throw new Error(
+            "A family member with this name already Exists.");
+    }
+
+    // If this member is related to another existing member, calculate the correct generation level.
+    if (relatedMemberId && relation) {
+
+        // Retrieve the generation level of the related member from the database
+        const relatedMember = await executeSqlAsync("SELECT generation FROM members WHERE id = ?;", [relatedMemberId]);
+
+        // Continue only if the related member exists.
+        if (relatedMember.rows.length > 0) {
+            // Store the related member's generational level.
+            const relatedGen = relatedMember.rows.item(0).generation;
+
+            // Calculate the new member's generation level based on the relationship type.
+            const genOffset = getGenerationOffset(relation);
+
+            // assign generational level to the new member.
+            generation = relatedGen + genOffset;
+
+            // Prevent family tree structures from exceeding the applications five-generation design limit.
+            if (Math.abs(generation) > 5) {
+                throw new Error("Cannot add member: exceeds 5-generation limit.");
       }
     }
   }
 
+  // Insert the new member into the members table.
+  // Arrays are serialized before storage in SQLite.
   await executeSqlAsync(
     `INSERT INTO members (id, name, relationship, conditions, medications, notes, rareDiseases, generation)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?);`,
@@ -263,12 +290,17 @@ export async function addFamilyMember(member, relatedMemberId, relation) {
     ]
   );
 
+  // If relationship information was provided, create an entry in the family_tree table.
+  // This maintains family relationships mappings.
   if (relatedMemberId && relation) {
     await executeSqlAsync(
       `INSERT INTO family_tree (member_id, relative_id, relation) VALUES (?, ?, ?);`,
       [member.id, relatedMemberId, relation]
     );
-  }
+    }
+
+    // Return sucess value to the calling screen or service.
+    return true;
 }
 
 function getGenerationOffset(relation) {
@@ -304,6 +336,76 @@ export async function deleteRareDisease(diseaseId) {
 export async function deleteFamilyRelation(relationId) {
   await executeSqlAsync("DELETE FROM family_tree WHERE id = ?;", [relationId]);
 }
+
+// Generate overall database statistics for reporting purposes
+export async function getDatabaseStatistics() {
+
+    // Count the total number of famly members stored
+    const memberCount = await executeSqlAsync(
+        "SELECT COUNT(*) AS total FROM members;"
+    );
+
+    // Count the total number of rare diseases stored
+    const diseaseCount = await executeSqlAsync(
+        "SELECT COUNT(*) AS count FROM rare_diseases;"
+    );
+
+    // Count the total number of family relations stored
+    const relationCount = await executeSqlAsync(
+        "SELECT COUNT(*) AS count FROM family_tree;"
+    );
+
+    // Return all statistics as a single object
+    return {
+        totalMembers: memberCount.rows.item(0).total,
+        totalRareDiseases: diseaseCount.rows.item(0).count,
+        totalFamilyRelations: relationCount.rows.item(0).count
+    };
+}
+
+// Analyze family medical conditions and determine how frequently each condition occurs across all family members
+export async function getConditionFrequencyReport() {
+
+    // Retrieve all family members from the database
+    const members = await getFamilyMembers();
+
+    // Object used to track occurrence counts
+    const counts = {};
+
+    // Examine each famly member
+    members.forEach(member => {
+
+        // Examine each condition assigned to that member
+        member.conditions.forEach((condition) => {
+            const name = condition.name;
+
+            // Increase cont if condition already exists otherwise initialize it to 1
+            counts[name] = (counts[name] || 0) + 1;
+        });
+    });
+
+    // convert object into report format
+    return Object.keys(counts)
+        .map((condition) => ({
+            condition,
+            occurrences: counts[condition],
+        }))
+        // Display most common conditions first
+        .sort((a, b) => b.occurrences - a.occurrences);
+}
+
+// Search family members by name using SQL Like query
+export async function searchFamilyMembers(searchText) {
+
+    // Query database for matching names
+    const result = await executeSqlAsync(
+        'SELECT * FROM members WHERE LOWER(name) LIKE ? ORDER BY name ASC;',
+        [`%${searchText.toLowerCase()}%`]
+    );
+
+    // Convert database records into application objects
+    return result.rows._array.map(formatMember);
+}  
 
 export async function addRareDisease(disease) {
   await executeSqlAsync(

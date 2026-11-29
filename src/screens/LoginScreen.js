@@ -18,9 +18,9 @@ export default function LoginScreen({ route }) {
   const [error, setError] = useState("");
   const [hasAccount, setHasAccount] = useState(true);
 
-  useEffect(() => {
-    getStoredCredentials().then((stored) => setHasAccount(!!stored));
-  }, []);
+useEffect(() => {
+  getStoredCredentials().then((stored) => setHasAccount(!!stored));
+}, []);
 
   const handleLogin = async () => {
     setError("");
@@ -43,6 +43,8 @@ export default function LoginScreen({ route }) {
       setError(result.error);
     }
   };
+
+
 
   return (
     <SafeAreaView style={styles.container}>

@@ -11,27 +11,42 @@ import { initDatabase } from "./src/db/database";
 const Stack = createNativeStackNavigator();
 
 export default function App() {
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(null);  
   const [isReady, setIsReady] = useState(false);
   const [loadError, setLoadError] = useState(null);
 
   useEffect(() => {
-    initDatabase()
-      .then(() => setIsReady(true))
-      .catch((error) => {
-        console.error("Database initialization failed", error);
-        setLoadError("Unable to initialize local database.");
-        setIsReady(true);
-      });
-  }, []);
+  console.log("Starting database initialization");
+
+  initDatabase()
+    .then(() => {
+      console.log("Database initialized successfully");
+      setIsReady(true);
+    })
+    .catch((error) => {
+      console.error("Database error:", error);
+      setLoadError("Unable to initialize local database.");
+      setIsReady(true);
+    });
+}, []);
+
+console.log("isReady:", isReady);
+console.log("user:", user);
+console.log("loadError:", loadError);
 
   if (!isReady) {
     return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#2b6cb0" />
-        <Text style={styles.loadingText}>Preparing secure family history storage...</Text>
-      </View>
-    );
+  <View
+    style={{
+      flex: 1,
+      justifyContent: "center",
+      alignItems: "center",
+      backgroundColor: "yellow",
+    }}
+  >
+    <Text>APP.JS IS RUNNING</Text>
+  </View>
+);
   }
 
   if (loadError) {

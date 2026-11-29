@@ -15,7 +15,16 @@ import {
   getFamilyTree,
   getRareDiseases,
   searchRareDiseases,
+  getDatabaseStatistics,
+  getConditionFrequencyReport,
 } from "../db/database";
+
+// Hereditary Risk Analysis Service
+// Uses condition frequency analysis to identify recurring medical conditions across family records.
+import {
+    identifyHereditaryRisks,
+} from "../../services/riskAnalysisService";
+
 
 export default function HomeScreen({ route }) {
   const { userEmail, onSignOut } = route.params;
@@ -25,30 +34,96 @@ export default function HomeScreen({ route }) {
   const [rareDiseases, setRareDiseases] = useState([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [searchResults, setSearchResults] = useState([]);
+    // Database enhancement reports
+    const [databaseStats, setDatabaseStats] = useState(null);
+    const [conditionReport, setConditionReport] = useState([]);
 
+  // Stores hereditary risk analysis results.
+  const [riskResults, setRiskResults] = useState([]);
   useEffect(() => {
     loadData();
   }, []);
 
-  const loadData = async () => {
-    const [membersData, familyTreeData, rareDiseasesData] = await Promise.all([
-      getFamilyMembers(),
-      getFamilyTree(),
-      getRareDiseases(),
-    ]);
-    setMembers(membersData);
-    setFamilyTree(familyTreeData);
-    setRareDiseases(rareDiseasesData);
-    setSearchResults(rareDiseasesData);
-  };
+  /**
+   * Loads dashboard information from the database.
+   * 
+   * Responsibilities:
+   * - Retrieve family member records.
+   * - Retrieve family tree relationships.
+   * - Retrieve rare disease records.
+   * -Perform hereditary risk analysis
+   */
+    const loadData = async () => {
 
-  const handleSearch = async () => {
-    if (!searchTerm.trim()) {
-      setSearchResults(rareDiseases);
-      return;
-    }
-    setSearchResults(await searchRareDiseases(searchTerm));
-  };
+        // Load all dashboard data in parallel
+        const [
+            membersData,
+            familyTreeData,
+            rareDiseasesData,
+            statisticsData,
+            reportData,
+        ] = await Promise.all([
+            getFamilyMembers(),
+            getFamilyTree(),
+            getRareDiseases(),
+            getDatabaseStatistics(),
+            getConditionFrequencyReport(),
+        ]);
+
+        // Store family member data.
+        setMembers(membersData);
+
+        // Store family relationship data.
+        setFamilyTree(familyTreeData);
+
+        // Store rare disease data.
+        setRareDiseases(rareDiseasesData);
+
+        // Initialize search results.
+        setSearchResults(rareDiseasesData);
+
+        // Database enhancement reports
+        setDatabaseStats(statisticsData);
+        setConditionReport(reportData);
+        /*
+        * Enhancement Two:
+        * Algorithms and Data Structures
+        * 
+        * Uses a frequency-analysis algorithm to identify recurring medical conditions appearing across family members.
+        * 
+        * Data Structure:
+        * Hash map (JavaScript object) to store condition frequencies.
+        * 
+        * Algorithm:
+        * Condition frequency analysis
+        * Risk Classification
+        */
+        const risks =
+            identifyHereditaryRisks(membersData);
+
+        // Store hereditary risk analysis results.
+        setRiskResults(risks);
+    };
+         
+  /**
+   * Searches rare disease records using the text entered by the user.
+   */
+    const handleSearch = async () => {
+
+        // If search field is empty, display all rare diseases.
+        if (!searchTerm.trim()) {
+
+            setSearchResults(rareDiseases);
+            return;
+        }
+
+        // Search database for matching diseases.
+        setSearchResults(
+            await searchRareDiseases(
+                searchTerm
+            )
+        );
+    };
 
   return (
     <SafeAreaView style={styles.container}>
@@ -77,6 +152,53 @@ export default function HomeScreen({ route }) {
             <Text style={styles.statLabel}>Family links</Text>
           </View>
         </View>
+
+        {/* Database Analytics */}
+        <View style={styles.selection}>
+          <Text style={styles.selectionTitle}>
+              Database Analytics
+          </Text>
+
+                  {databaseStats && (
+                      <View style={styles.card}>
+                          <Text style={styles.cardText}>
+                              Total Members: {databaseStats.totalMembers}
+                          </Text>
+
+                          <Text style={styles.cardText}>
+                              Total Rare Diseases: {databaseStats.totalRareDiseases}
+                          </Text>
+
+                          <Text style={styles.cardText}>
+                              total Relationships: {databaseStats.totalFamilyRelations}
+                          </Text>
+
+                      </View>
+                  )}
+        </View>
+
+              {/* Medical Condition Frequency Report */}
+              <View style={styles.section}>
+                  <Text style={styles.selectionTitle}>
+                  Medical Condition Frequency Report
+                  </Text>
+
+                  {conditionReport.map((item, index) => (
+                      <View
+                          key={'${item.condition}-${index}'}
+                          style={styles.card}>
+
+                          <Text style={styles.cardTitle}>
+                          {item.condition}
+                          </Text>
+
+                          <Text style={styles.cardText}>
+                          Appears in {item.occurrences} family member(s)
+                          </Text>
+                      </View>
+
+                  ))}
+              </View>
 
         <View style={styles.actionRow}>
           <Pressable style={styles.actionButton} onPress={() => navigation.navigate("AddMember")}>
@@ -121,21 +243,90 @@ export default function HomeScreen({ route }) {
         </View>
 
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Family Tree Overview</Text>
-          {familyTree.map((relation) => (
-            <View key={relation.id} style={styles.card}>
-              <Text style={styles.cardTitle}>{relation.memberName}</Text>
-              <Text style={styles.cardText}>
-                {relation.relation} of {relation.relativeName}
-              </Text>
-            </View>
-          ))}
+            <Text style={styles.sectionTitle}>
+                 Family Tree Overview
+            </Text>
+
+            {familyTree.map((relation) => (
+                <View
+                    key={relation.id}
+                    style={styles.card}
+                >
+
+                    <Text style={styles.cardTitle}>
+                        {relation.memberName}
+                    </Text>
+
+
+                    <Text style={styles.cardText}>
+                      {relation.relation} of {relation.relativeName}
+                    </Text>
+                </View>
+            ))}
         </View>
 
+        {/* ===================================================
+            Hereditary Risk Analysis
+            
+            Enhancement Two:
+            Algorithms and Data Structures
+            
+            Uses condition frequency analysis to identify recurring medical conditions among family members
+            ==================================================*/}
+
+              <View style={styles.section}>
+
+                  <Text style={styles.sectionTitle}>
+                      Hereditary Risk Analysis
+                  </Text>
+
+                  {riskResults.length > 0 ? (
+
+                      riskResults.map((risk, index) => (
+
+                          <View
+                              key={index}
+                              style={styles.card}
+                          >
+
+                          {/* Medical condition identified through frequency analysis */} 
+                          <Text style={styles.cardTitle}>
+                               {risk.condition}
+                          </Text>
+
+                              {/* Number of family members with this condition */} 
+                              <Text style={styles.cardText}>
+                                  Occurrences: {risk.occurrences}
+                              </Text>
+
+                              {/* Risk classification based on occurrences */}
+                              <Text style={styles.cardText}>
+                                  Risk Level: {risk.riskLevel}
+                              </Text>
+
+                          </View>
+
+                      ))
+                  ) : (
+
+                          <Text style={styles.emptyText}>
+                              No hereditary risks identified.
+                              </Text>
+                  )}
+
+              </View>
+
         <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Family Members</Text>
+              <Text style={styles.sectionTitle}>
+                   Family Members
+              </Text>
+
           {members.map((member) => (
-            <MemberCard key={member.id} member={member} onDelete={loadData} />
+              <MemberCard
+                  key={member.id}
+                  member={member}
+                  onDelete={loadData}
+              />
           ))}
         </View>
       </ScrollView>

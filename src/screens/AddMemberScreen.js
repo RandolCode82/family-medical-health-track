@@ -11,7 +11,11 @@ import {
 } from "react-native";
 import { Picker } from "@react-native-picker/picker";
 import { useNavigation } from "@react-navigation/native";
-import { addFamilyMember, getFamilyMembers } from "../db/database";
+import { getFamilyMembers } from "../db/database";
+import { saveFamilyMember } from "../../services/memberService";
+import { validateMember } from "../utils/validators";
+import { handleError } from "../utils/errorHandler";
+
 
 export default function AddMemberScreen() {
   const navigation = useNavigation();
@@ -43,11 +47,17 @@ export default function AddMemberScreen() {
     loadMembers();
   }, []);
 
+  /**
+   * Loads existing family members from the database and populates the relationship selection list
+   */
   const loadMembers = async () => {
     const data = await getFamilyMembers();
     setMembers(data);
   };
-
+  
+  /**
+   * Adds a medical condition to the temporary conditions list before saving the member.
+   */
   const addCondition = () => {
     if (currentConditionName.trim() && currentConditionCategory) {
       setConditionsList([...conditionsList, { name: currentConditionName.trim(), category: currentConditionCategory }]);
@@ -55,35 +65,64 @@ export default function AddMemberScreen() {
       setCurrentConditionCategory("");
     }
   };
-
+  
+  
+/**
+ * Removes a condition from the member's condition list.
+ */
   const removeCondition = (index) => {
     setConditionsList(conditionsList.filter((_, i) => i !== index));
   };
 
+  /**
+   * Validates form input and saves a new family member.
+   */
   const handleSave = async () => {
-    if (!name.trim() || !relationship.trim()) {
-      Alert.alert("Error", "Name and relationship are required.");
-      return;
-    }
-
-    const member = {
-      id: Date.now().toString(),
-      name: name.trim(),
-      relationship: relationship.trim(),
-      conditions: conditionsList.filter(c => c.name),
-      medications: medications.split(",").map(m => m.trim()).filter(m => m),
-      notes: notes.trim(),
-      rareDiseases: rareDiseases.split(",").map(d => d.trim()).filter(d => d),
-    };
+	// Validate form input using centralized validation.
+	const validationError = validateMember(
+		name,
+		relationship
+	);
+	
+	if (validationError) {
+		Alert.alert("Error", validationError);
+		return;
+	}
 
     try {
-      await addFamilyMember(member, relatedMemberId || null, relation || null);
-      Alert.alert("Success", "Family member added successfully.", [
-        { text: "OK", onPress: () => navigation.goBack() },
-      ]);
+		
+	//Pass member data to the service layer for processing
+      await saveFamilyMember(
+		{
+		name,
+		relationship,
+		conditions: conditionsList,
+		medications,
+		notes,
+		rareDiseases,
+	  },
+	  relatedMemberId,
+	  relation
+	);
+	
+	  //Display confirmation and return to the previous screen.
+      Alert.alert(
+		"Success", 
+		"Family member added successfully.", 
+		[
+          { 
+			text: "OK", 
+			onPress: () => navigation.goBack() 
+		  },
+      	]
+	  );
     } catch (error) {
-      Alert.alert("Error", error.message || "Failed to add family member.");
-    }
+		// Process errors through the centralized error handler.
+		Alert.alert(
+			"Error",
+			handleError(error)
+		);
+	}
   };
 
   return (
